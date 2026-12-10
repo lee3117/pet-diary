@@ -1,4 +1,4 @@
--- 宠记：老库升级补丁 —— 只补打卡配置表 checkin_types
+-- 萌宠初养成：老库升级补丁 —— 只补打卡配置表 checkin_types
 -- 适用：2026-12-08 之前建的库（那时还没有打卡配置功能），
 --       小程序报 "Table 'pet_diary.checkin_types' doesn't exist" 时用。
 -- 用法（在 server/ 目录下，密码用你自己的）：

@@ -1,0 +1,19 @@
+{
+  "name": "pet-diary-cloud-api",
+  "version": "1.0.0",
+  "description": "萌宠初养成云函数 api：Express 应用跑在微信云开发上，数据库用云数据库，图片走云存储",
+  "main": "index.js",
+  "scripts": {
+    "test": "echo \"Error: no test specified\" && exit 1"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "dependencies": {
+    "cors": "^2.8.6",
+    "express": "^4.22.3",
+    "multer": "^2.5.0",
+    "serverless-http": "^4.0.0",
+    "wx-server-sdk": "^4.0.2"
+  }
+}

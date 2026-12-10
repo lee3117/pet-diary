@@ -1,4 +1,4 @@
--- 宠记数据库结构（MySQL 8.0）
+-- 萌宠初养成数据库结构（MySQL 8.0）
 -- 导入：mysql -u petdiary -p pet_diary < schema.sql
 -- 本文件自带一份演示数据（团团），导入后打开小程序就能看到内容；
 -- 演示数据都在最后一段，用 DELETE FROM ... 即可清空（见文件末尾注释）。

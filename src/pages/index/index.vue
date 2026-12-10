@@ -7,7 +7,7 @@
     <view class="head row-between">
       <view class="row app-title">
         <image class="app-paw" src="/static/icons/paw.png" mode="aspectFit" />
-        <text class="app-name">宠记</text>
+        <text class="app-name">萌宠初养成</text>
       </view>
       <image class="bell" src="/static/icons/bell.png" mode="aspectFit" @click="goReminders" />
     </view>
