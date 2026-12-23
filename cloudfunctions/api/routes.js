@@ -30,8 +30,9 @@
 const express = require('express')
 const multer = require('multer')
 const {
+  cloud, command,
   getAll, getOne, countWhere, addDoc, updateWhere, removeWhere,
-  nextId, todayStr, fmtDate, nowIso, command,
+  nextId, todayStr, fmtDate, nowIso,
 } = require('./db')
 const { uploadBuffer, deleteCloudFile, extractImage } = require('./storage')
 
@@ -611,6 +612,131 @@ router.get('/pets/:id/stats', handler(async (req, res) => {
     recent,
     weights: weights.map(w => ({ date: fmtDate(w.measured_at), weight: Number(w.weight) }))
   })
+}))
+
+/* ---------------- 用户（登录 / 资料） ----------------
+ * 微信小程序里调用者的身份由 OPENID 决定（云函数入口从 getWXContext() 拿），
+ * 所以「登录」不是账号密码，而是：
+ *  1) 微信授权登录：把微信昵称 / 头像存进 users 集合（一次授权，之后直接用）；
+ *  2) 手机号登录：用 getPhoneNumber 拿到的 code 找微信换手机号，绑到同一个 OPENID 上。
+ * 两种方式最终都落到 users 集合里的一条记录（_openid 唯一），数据归属不变——
+ * 宠物、打卡等业务数据本来就按 _openid 隔离，登录只是补一份「人」的资料。
+ */
+
+const USERS = 'users'
+
+/** 手机号接口错误码 → 人话（微信侧错误码见 phonenumber.getPhoneNumber 文档） */
+function phoneErrText(errCode, e) {
+  const code = String(errCode || '')
+  // 40002 / -501007：接口无权限；-6041xx：code 无效、过期或能力未开通
+  if (code === '40002' || code === '-501007' || code === '-604101' || code === '-604100') {
+    return '手机号授权没成功。先重新点一次「手机号一键登录」；如果反复失败，多半是这个小程序还没开通「手机号快速验证」能力——需要企业/组织主体并在小程序后台「设置 → 服务内容声明」里开通'
+  }
+  if (code === '40001') return '手机号凭证已失效，请重新点一次'
+  if (code === '-1' || code === '45009') return '微信侧系统繁忙，稍后再试'
+  return (e && (e.errMsg || e.message)) || '手机号获取失败，请稍后再试'
+}
+
+/** 当前调用者的用户档案（没有就 null） */
+async function currentUser(req) {
+  if (!req.openid) return null
+  return getOne(USERS, { _openid: req.openid })
+}
+
+/** 返回给前端的用户信息：手机号脱敏，只给本人看的字段 */
+function publicUser(u) {
+  if (!u) return null
+  const phone = u.phone || ''
+  return {
+    nick_name: u.nick_name || '',
+    avatar_url: u.avatar_url || '',
+    phone,
+    // 脱敏后展示用（138****8000），完整号码只在「绑定成功」那一次返回里给
+    phone_masked: phone && phone.length >= 7 ? phone.slice(0, 3) + '****' + phone.slice(-4) : phone,
+    login_type: u.login_type || '',
+    created_at: u.created_at || null,
+    updated_at: u.updated_at || null,
+  }
+}
+
+/** 写 / 更新当前用户的档案；data 里只更新有值的字段 */
+async function upsertUser(req, data) {
+  const now = nowIso()
+  const exist = await currentUser(req)
+  if (exist) {
+    const patch = { ...data, updated_at: now }
+    await updateWhere(USERS, { _openid: req.openid }, patch)
+    return { ...exist, ...patch }
+  }
+  const doc = {
+    ...nextIdFields(),
+    ...data,
+    created_at: now,
+    updated_at: now,
+    ...ownerField(req),
+  }
+  await addDoc(USERS, doc)
+  return doc
+}
+
+/** users 表也给一条业务数字 id，和别的集合保持一致（方便以后按 id 查） */
+function nextIdFields() {
+  return { id: nextId() }
+}
+
+/** 查询当前用户：没登录过返回 loggedIn:false，但 openid 照样给（前端导数据要用） */
+router.get('/user/profile', handler(async (req, res) => {
+  const u = await currentUser(req)
+  ok(res, {
+    loggedIn: !!u,
+    openid: req.openid || null,
+    user: publicUser(u),
+  })
+}))
+
+/** 微信授权登录：保存昵称 / 头像（前端用 chooseAvatar + nickname 输入框拿到的） */
+router.put('/user/profile', handler(async (req, res) => {
+  if (!req.openid) return fail(res, 401, '只能在微信小程序里登录', { code: 'NO_OPENID' })
+  const body = req.body || {}
+  const nick = String(body.nick_name || '').trim()
+  const avatar = String(body.avatar_url || '').trim()
+  if (!nick && !avatar) return fail(res, 400, '请先选择头像或填写昵称')
+  if (nick.length > 20) return fail(res, 400, '昵称最多 20 个字')
+  const data = { login_type: 'wechat' }
+  if (nick) data.nick_name = nick
+  if (avatar) data.avatar_url = avatar
+  const u = await upsertUser(req, data)
+  ok(res, { loggedIn: true, openid: req.openid, user: publicUser(u) })
+}))
+
+/** 手机号登录：前端 button open-type="getPhoneNumber" 拿到的 code 换手机号 */
+router.post('/user/phone', handler(async (req, res) => {
+  if (!req.openid) return fail(res, 401, '只能在微信小程序里登录', { code: 'NO_OPENID' })
+  const code = String((req.body || {}).code || '').trim()
+  if (!code) return fail(res, 400, '缺少手机号凭证（code），请重新点一次授权按钮')
+
+  let info = null
+  try {
+    const r = await cloud.openapi.phonenumber.getPhoneNumber({ code })
+    if (r && r.errCode) {
+      return fail(res, 400, phoneErrText(r.errCode, r), { code: 'PHONE_FAILED', errCode: r.errCode })
+    }
+    info = (r && r.phoneInfo) || null
+  } catch (e) {
+    return fail(res, 400, phoneErrText(e && (e.errCode || e.code), e), { code: 'PHONE_FAILED', errCode: e && (e.errCode || e.code) })
+  }
+
+  const phone = (info && (info.purePhoneNumber || info.phoneNumber)) || ''
+  if (!phone) return fail(res, 400, '没拿到手机号，请重新授权一次', { code: 'PHONE_FAILED' })
+  if (phone.length !== 11) return fail(res, 400, '目前只支持中国大陆 11 位手机号', { code: 'PHONE_UNSUPPORTED' })
+
+  const u = await upsertUser(req, { phone, login_type: 'phone' })
+  ok(res, { loggedIn: true, openid: req.openid, user: publicUser(u) })
+}))
+
+/** 退出登录：只清本机（前端做），后端留着记录；这里给个语义化的空接口备用 */
+router.post('/user/logout', handler(async (req, res) => {
+  ok(res, { loggedOut: true })
 }))
 
 module.exports = router

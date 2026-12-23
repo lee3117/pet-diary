@@ -1,17 +1,21 @@
 <template>
   <view class="page">
-    <!-- 用户卡：点头像可同步微信昵称和头像（要用户点一下才授权，见 onAvatarTap） -->
-    <view class="card user-card">
-      <view class="avatar" @click="onAvatarTap">
+    <!-- 用户卡：没登录点进去登录；已登录显示昵称 / 头像 / 手机号 -->
+    <view class="card user-card" @click="goLogin">
+      <view class="avatar">
         <image v-if="profileAvatar" :src="profileAvatar" class="user-avatar-img" mode="aspectFill" />
         <image v-else class="avatar-icon" src="/static/icons/paw.png" mode="aspectFit" />
       </view>
       <view class="user-info">
         <text class="user-name">{{ displayName }}</text>
+        <text v-if="phoneMasked" class="muted">{{ phoneMasked }}</text>
         <text class="muted">{{ backendText }}</text>
-        <text v-if="!profileNick" class="muted hint">点头像可同步微信昵称和头像</text>
+        <text v-if="!profileNick" class="muted hint">点这里登录，同步微信昵称和头像</text>
       </view>
-      <image class="gear" src="/static/icons/settings.png" mode="aspectFit" @click="showAbout" />
+      <view class="user-actions">
+        <text v-if="loggedIn" class="logout-link" @click.stop="logout">退出</text>
+        <image class="gear" src="/static/icons/settings.png" mode="aspectFit" @click.stop="showAbout" />
+      </view>
     </view>
 
     <!-- 我的宠物 -->
@@ -87,21 +91,33 @@ import { ref, computed } from 'vue'
 import { onShow } from '@dcloudio/uni-app'
 import { petAgeText } from '@/utils/date.js'
 import { init, isDemo, getPets, getCurrentPet, getCurrentPetId, setCurrentPetId } from '@/utils/store.js'
-import { resolveAvatarUrl, whoami } from '@/utils/api.js'
+import { resolveAvatarUrl, whoami, getUserProfile } from '@/utils/api.js'
+import { isGuest, setGuest } from '@/utils/auth.js'
 
 const pets = ref([])
 const pet = ref(null)
 const currentPetId = ref('')
 const backendText = ref('演示数据')
 
-/* 微信身份：授权后显示微信昵称和头像，只存本机（不发给后端）；
- * 没授权时保持原来的 fallback（第一只宠物的名字 + '的主人'）。 */
+/* 登录身份：资料存在云数据库 users 集合里（按 OPENID 唯一），
+ * 本机也留一份做离线兜底；没登录时用「第一只宠物的名字 + 的主人」。 */
 const PROFILE_KEY = 'userProfile'
 const profileNick = ref('')
 const profileAvatar = ref('')
+const phoneMasked = ref('')
+const loggedIn = ref(false)
 const displayName = computed(() => profileNick.value || (pet.value ? pet.value.name + '的主人' : '主人'))
 
-function loadProfile() {
+/** 先读本机兜底，再拉后端资料（后端没连上就只用本机的）
+ *  访客状态（点过“先不登录”或退出登录）就不读任何资料，页面保持未登录的样子 */
+async function loadProfile() {
+  if (isGuest()) {
+    profileNick.value = ''
+    profileAvatar.value = ''
+    phoneMasked.value = ''
+    loggedIn.value = false
+    return
+  }
   try {
     const saved = uni.getStorageSync(PROFILE_KEY)
     if (saved && saved.nickName) {
@@ -109,30 +125,38 @@ function loadProfile() {
       profileAvatar.value = saved.avatarUrl || ''
     }
   } catch (e) { /* 读不到就用 fallback */ }
+  try {
+    const r = await getUserProfile()
+    if (r && r.user) {
+      loggedIn.value = !!r.loggedIn
+      if (r.user.nick_name) profileNick.value = r.user.nick_name
+      if (r.user.avatar_url) profileAvatar.value = resolveAvatarUrl(r.user.avatar_url)
+      phoneMasked.value = r.user.phone_masked || ''
+    }
+  } catch (e) { /* 拿不到后端资料就保持本机那份 */ }
 }
 
-/** 点头像同步微信昵称和头像：getUserProfile 必须在用户点击手势里调，
- *  不能在 onLoad/onShow 里自动调（微信会拒绝）；用户点了拒绝也不报错，
- *  保持原来的 fallback 显示。 */
-function onAvatarTap() {
-  if (typeof uni.getUserProfile !== 'function') {
-    uni.showToast({ title: '当前版本不支持获取微信资料', icon: 'none' })
-    return
-  }
-  uni.getUserProfile({
-    desc: '用于显示你的昵称和头像',
-    success: (res) => {
-      const u = (res && res.userInfo) || {}
-      if (u.nickName) {
-        profileNick.value = u.nickName
-        profileAvatar.value = u.avatarUrl || ''
-        try {
-          uni.setStorageSync(PROFILE_KEY, { nickName: u.nickName, avatarUrl: u.avatarUrl || '' })
-        } catch (e) { /* 存不下也不影响显示 */ }
-      }
-    },
-    fail: () => { /* 拒绝授权就保持原样，不打扰 */ }
+/** 退出登录：只清本机 + 打访客标记，云数据库里那条资料留着（再登录还是同一个人） */
+function logout() {
+  uni.showModal({
+    title: '退出登录',
+    content: '退出后这个页面会显示成未登录的样子，宠物数据不受影响，随时可以再登录。',
+    success: (r) => {
+      if (!r.confirm) return
+      setGuest(true)
+      try { uni.removeStorageSync(PROFILE_KEY) } catch (e) { /* 忽略 */ }
+      profileNick.value = ''
+      profileAvatar.value = ''
+      phoneMasked.value = ''
+      loggedIn.value = false
+      uni.showToast({ title: '已退出登录', icon: 'success' })
+    }
   })
+}
+
+/** 点用户卡进登录页（微信授权 / 手机号都在那边） */
+function goLogin() {
+  uni.navigateTo({ url: '/pages/login/login' })
 }
 
 // 宠物种类 → 线条图标
@@ -145,7 +169,7 @@ function speciesIcon(species) {
 async function load() {
   await init()
   backendText.value = isDemo() ? '演示数据（后端未连接）' : '已连接后端'
-  loadProfile()
+  await loadProfile()
   pets.value = await getPets()
   pet.value = await getCurrentPet()
   currentPetId.value = getCurrentPetId()
@@ -218,6 +242,20 @@ function showAbout() {
 .user-card {
   display: flex;
   align-items: center;
+}
+.user-actions {
+  display: flex;
+  align-items: center;
+}
+.user-actions .gear {
+  margin-left: 20rpx;
+}
+.logout-link {
+  font-size: 24rpx;
+  color: var(--muted);
+  padding: 6rpx 16rpx;
+  border: 2rpx solid var(--line);
+  border-radius: 20rpx;
 }
 .avatar {
   width: 120rpx;

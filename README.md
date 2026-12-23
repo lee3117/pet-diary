@@ -33,7 +33,7 @@ pet-diary/
 │   ├── config.js             # ★ 数据模式开关 DATA_MODE（默认 'cloud'）+ 云环境 ID
 │   ├── data/checkin-types.js # 打卡类型、提醒种类、宠物种类
 │   ├── utils/api.js          # 统一调后端：云开发模式走 wx.cloud.callFunction，本地模式走 uni.request
-│   ├── utils/store.js        # 后端优先，连不上降级本地演示数据
+│   ├── utils/store.js        # 后端优先，连不上降级本地演示数据（空数据，不再种假宠物）
 │   ├── utils/date.js
 │   ├── components/           # pet-card、weight-chart（canvas 体重曲线）
 │   └── pages/                # index 今日 / records 记录 / stats 统计 / mine 我的
@@ -193,8 +193,42 @@ curl http://localhost:3000/api/pets
 | GET/POST | `/api/pets/:id/visits` | 就诊记录列表 / 新增 |
 | DELETE | `/api/visits/:id` | 删除就诊记录（药单照片文件也一起从云存储删） |
 | GET | `/api/pets/:id/stats?days=7` | 统计：各类型次数（按实际类型动态统计，自定义项也计入）、连续打卡天数、近 30 天明细、体重序列 |
+| GET | `/api/whoami` | 只返回调用者的 OPENID（导数据填 `_openid` 用） |
+| GET | `/api/user/profile` | 当前用户登录状态：`{ loggedIn, openid, user }`（没登录过 `loggedIn:false`） |
+| PUT | `/api/user/profile` | 微信授权登录：保存昵称 / 头像（`{ nick_name, avatar_url }`） |
+| POST | `/api/user/phone` | 手机号登录：`{ code }`（button `getPhoneNumber` 的 `e.detail.code`）→ 换手机号并存到 users |
+| POST | `/api/user/logout` | 退出登录（前端清本机缓存，后端记录保留） |
 | POST | `/api/upload` | 就诊照片上传（图片 ≤ 5MB，返回 `{ url: 'cloud://...' }`） |
 | POST | `/api/pets/:id/avatar` | 宠物头像上传（本地模式表单字段 `avatar`，云开发模式 JSON body `{ base64, mimetype, filename }`；jpg/png/webp、单张 ≤ 2MB，返回更新后的宠物） |
+
+## 用户登录（微信授权 / 手机号）
+
+两种登录都落到 `users` 集合里的同一条记录，用 `_openid` 做唯一键——**业务数据本来就跟 OPENID 走，
+登录只是补一份「人」的资料**（昵称、头像、手机号），不改变数据归属，也不影响没登录过的用户。
+
+| 方式 | 前端 | 后端 |
+|---|---|---|
+| 微信授权登录 | `<button open-type="chooseAvatar">` + `<input type="nickname">` | `PUT /api/user/profile`，写 `nick_name` / `avatar_url` / `login_type='wechat'` |
+| 手机号登录（**当前隐藏**） | `<button open-type="getPhoneNumber">`，拿 `e.detail.code` | `POST /api/user/phone` → `cloud.openapi.phonenumber.getPhoneNumber({ code })` 换号，写 `phone` / `login_type='phone'` |
+
+**访客状态**：登录资料存在云数据库 `users` 里（按 OPENID 唯一），所以光「返回」是不行的——
+服务端那条记录还在，页面照样会显示成已登录。本机因此多一个标记（`src/utils/auth.js` 的 `userGuest`）：
+
+- 点「先不登录，直接使用」→ 置访客标记，我的页显示「主人 / 点这里登录，同步微信昵称和头像」
+- 点用户卡右侧「退出」→ 二次确认后置访客标记并清本机缓存（云数据库里的资料保留，再登录还是同一个人）
+- 任一登录方式成功 → 清掉标记
+
+页面：`pages/login/login`（我的页点用户卡进入）。头像走云存储（`/api/upload` 存成 `cloud://` fileID），
+展示时 `resolveAvatarUrl()` 换成临时链接；手机号返回时脱敏成 `138****8000`，完整号码只回给本人。
+
+**手机号登录现在关着**：`src/config.js` 里 `PHONE_LOGIN_ENABLED = false`，登录页不渲染手机号卡片。
+实测本小程序返回 `getPhoneNumber:fail no permission`——「手机号快速验证」能力需要**企业/组织主体 +
+微信认证**，个人主体开不了。开通后把开关改成 `true` 就恢复（云函数的 openapi 权限已经声明好了）。
+
+**注意**：手机号一键登录依赖「手机号快速验证」能力，**需要企业/组织主体并在小程序后台
+「设置 → 服务内容声明」里开通**。没开通时按钮能点，但会返回 `errCode -604101 / 40002`，
+前端会提示"多半是没开通这个能力"，而不是静默失败。
+旧的 `getUserProfile`（拿真实头像昵称）现已不可用，返回的是灰头像 + "微信用户"，所以用 chooseAvatar + nickname 输入。
 
 ## 关键设计说明
 
@@ -210,6 +244,42 @@ curl http://localhost:3000/api/pets
 - **备案以后再做**：发布上线前才需要小程序备案（审核数个工作日到两周）；本地开发、体验版都不需要备案。
 
 ## 常见问题
+
+**点「手机号一键登录」没反应 / 拿不到手机号**
+
+先在开发者工具 console 看 `[login] getPhoneNumber detail`：
+
+| detail.errMsg | 原因 | 处理 |
+|---|---|---|
+| `getPhoneNumber:fail no permission` | 小程序没开通「手机号快速验证」能力，客户端连 code 都不给 | 主体改成企业/组织 → 完成微信认证 → 后台「功能 → 手机号快速验证」开通 → 「设置 → 服务内容声明」声明收集手机号 |
+| 有 `code` 但后端返回 `errCode -604101 / 40002` | code 无效、过期，或云调用没声明权限 | 重新点一次；确认 `cloudfunctions/api/config.json` 里有 `permissions.openapi: ["phonenumber.getPhoneNumber"]` |
+| `errMsg` 里带 `deny` / `cancel` | 用户点了拒绝 | 重新授权 |
+
+`/Users/mymac` 这台机器上的 `wxffdc3a8c1968a2b0` 实测就是第一种（`no permission`），
+所以手机号登录现在走不通，**开通能力之前别指望它**；微信授权登录（chooseAvatar + nickname）是通的。
+
+
+
+**点「手机号一键登录」没反应 / 拿不到手机号**
+
+先在开发者工具 console 看 `[login] getPhoneNumber detail`：
+
+| detail.errMsg | 原因 | 处理 |
+|---|---|---|
+| `getPhoneNumber:fail no permission` | 小程序没开通「手机号快速验证」能力，客户端连 code 都不给 | 主体改成企业/组织 → 完成微信认证 → 后台「功能 → 手机号快速验证」开通 → 「设置 → 服务内容声明」声明收集手机号 |
+| 有 `code` 但后端返回 `errCode -604101 / 40002` | code 无效、过期，或云调用没声明权限 | 重新点一次；确认 `cloudfunctions/api/config.json` 里有 `permissions.openapi: ["phonenumber.getPhoneNumber"]` |
+| `errMsg` 里带 `deny` / `cancel` | 用户点了拒绝 | 重新授权 |
+
+`/Users/mymac` 这台机器上的 `wxffdc3a8c1968a2b0` 实测就是第一种（`no permission`），
+所以手机号登录现在走不通，**开通能力之前别指望它**；微信授权登录（chooseAvatar + nickname）是通的。
+
+
+
+**首次打开空空如也，没有「团团」了？**
+
+是的，故意的。2026-12-10 起删掉了初始化时的演示数据种子（`store.js` 里的 `seedDemoIfEmpty`）——
+云开发模式下 6 个集合一开始都是空的，首页会显示「还没有宠物档案 → 添加第一只宠物」。
+不要再往代码里种假宠物：假数据要么漏了 `_openid` 谁都看不见，要么和真实数据混在一起，排查很费劲。
 
 **小程序一直显示演示数据 / 打卡、新增都存不进去**
 先看云函数部署了没有：开发者工具里右键 `cloudfunctions/api` → “上传并部署：云端安装依赖”，部署完重新编译小程序。云函数没部署时 `wx.cloud.callFunction` 会失败，前端就降级演示模式。部署成功后，在云开发控制台 → 云函数 → `api` → 日志里能看到调用记录。

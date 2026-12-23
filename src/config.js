@@ -37,3 +37,13 @@ export const API_BASE_URL = 'http://localhost:3000'
 
 /** 默认主人名：打卡时记“谁喂的”，用于多人合养防重喂 */
 export const DEFAULT_FEEDER = '我'
+
+/**
+ * 是否显示「手机号一键登录」入口
+ *
+ * 现在关着（false）：本小程序的 AppID 没开通「手机号快速验证」能力，
+ * 点按钮只会报 getPhoneNumber:fail no permission（个人主体开不了，需要企业/组织 + 微信认证）。
+ * 等开通后把这里改成 true，登录页的手机号卡片就会重新出现，云函数那边已经配好
+ * `permissions.openapi: ['phonenumber.getPhoneNumber']`。
+ */
+export const PHONE_LOGIN_ENABLED = false

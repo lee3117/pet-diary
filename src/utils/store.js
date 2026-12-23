@@ -49,7 +49,6 @@ export async function init() {
     // 连不上后端，走演示模式
   }
   apiMode = false
-  seedDemoIfEmpty()
   return false
 }
 
@@ -61,8 +60,9 @@ function lsGet(key, def) {
     // 微信里取一个从来没存过的 key，返回的是 ''（空串）而不是 null/undefined，
     // 旧代码只判了 null，空串会原样返回，后面 .filter/.findIndex 就会报
     // “i.filter is not a function”。老用户本地已有宠物时尤其会踩到：
-    // seedDemoIfEmpty() 只在没有宠物时才跑，新加的 pet_diary_checkin_types_v1
-    // 这个 key 从来没被种过，getCheckinTypes() 一调就炸，配置页显示 0/5。
+    // 老版本初始化时会种一份“团团”演示数据，那条路径已经删掉了；
+    // 但老用户本机可能还留着旧的 storage（缺 checkin_types 这个 key），
+    // 那时 getCheckinTypes() 一调就炸、配置页显示 0/5，所以这里要兜住空值。
     if (v == null || v === '') return def
     // 存的值不是期望的类型时也回落到默认值，别让后面的数组方法炸掉
     if (Array.isArray(def) && !Array.isArray(v)) return def
@@ -73,38 +73,6 @@ function lsGet(key, def) {
 }
 function lsSet(key, val) { uni.setStorageSync(key, val) }
 function uid() { return Date.now().toString(36) + Math.random().toString(36).slice(2, 8) }
-
-/** 演示数据：团团（橘猫），只在演示模式、且本机还没有数据时写一次 */
-function seedDemoIfEmpty() {
-  if (lsGet(LS_PETS, []).length) return
-  const today = todayStr()
-  const pet = {
-    id: 'demo-tuantuan', name: '团团', species: 'cat', breed: '橘猫',
-    gender: 'male', birthday: '2023-06-01', weight: 4.2, neutered: 1,
-    avatar_url: '', note: '演示数据：后端连上后会自动切换为真实数据'
-  }
-  lsSet(LS_PETS, [pet])
-  lsSet(LS_CURRENT, pet.id)
-  lsSet(LS_CHECKIN_TYPES, DEFAULT_CHECKIN_TYPES.map(t => ({ ...t, pet_id: pet.id })))
-  lsSet(LS_CHECKINS, [
-    { id: uid(), pet_id: pet.id, type: 'feed', date: today, time: '08:00', note: '', created_by: '我', created_at: Date.now() },
-    { id: uid(), pet_id: pet.id, type: 'water', date: today, time: '09:30', note: '', created_by: '我', created_at: Date.now() },
-    { id: uid(), pet_id: pet.id, type: 'litter', date: today, time: '12:30', note: '', created_by: '我', created_at: Date.now() },
-  ])
-  lsSet(LS_REMINDERS, [
-    { id: uid(), pet_id: pet.id, kind: 'vaccine', title: '猫三联', due_date: '2026-12-15', done: 0, cycle_days: 365, note: '' },
-    { id: uid(), pet_id: pet.id, kind: 'deworm', title: '内驱', due_date: '2026-12-20', done: 0, cycle_days: 90, note: '' },
-  ])
-  const weights = []
-  const base = [4.0, 4.0, 4.1, 4.1, 4.1, 4.2, 4.2]
-  for (let i = 6; i >= 0; i--) {
-    weights.push({ id: uid(), pet_id: pet.id, weight: base[6 - i], date: addDays(today, -i), created_at: Date.now() })
-  }
-  lsSet(LS_WEIGHTS, weights)
-  lsSet(LS_VISITS, [
-    { id: uid(), pet_id: pet.id, visit_date: addDays(today, -10), hospital: '小区门口宠物医院', reason: '年度体检', diagnosis: '一切正常', cost: 280, photo_url: '', note: '' },
-  ])
-}
 
 /* ---------------- 宠物 ---------------- */
 

@@ -131,6 +131,31 @@ export function whoami() {
   return request({ url: '/api/whoami' })
 }
 
+/* ---------------- 用户（登录 / 资料） ----------------
+ * 「登录」= 在 users 集合里给当前 OPENID 建一份资料：
+ *   微信授权登录 → PUT /api/user/profile（昵称 + 头像）
+ *   手机号登录   → POST /api/user/phone（button getPhoneNumber 拿到的 code）
+ * 没登录过时 getUserProfile() 返回 { loggedIn: false, openid }，页面照常能用。
+ */
+
+export function getUserProfile() {
+  return request({ url: '/api/user/profile' })
+}
+
+/** 保存微信昵称 / 头像（avatar_url 是云存储 fileID 或 http 地址） */
+export function saveUserProfile({ nickName, avatarUrl } = {}) {
+  return request({
+    url: '/api/user/profile',
+    method: 'PUT',
+    data: { nick_name: nickName || '', avatar_url: avatarUrl || '' }
+  })
+}
+
+/** 手机号登录：code 来自 <button open-type="getPhoneNumber"> 的 e.detail.code */
+export function bindPhone(code) {
+  return request({ url: '/api/user/phone', method: 'POST', data: { code } })
+}
+
 /* ---------------- 宠物 ---------------- */
 
 export function listPets() {
