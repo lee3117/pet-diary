@@ -93,12 +93,16 @@ async function onSave() {
       form.photo_url = ''
     }
   }
-  await saveVisit(petId, {
-    ...form,
-    cost: form.cost === '' ? null : Number(form.cost)
-  })
-  uni.showToast({ title: '已保存', icon: 'success' })
-  setTimeout(() => uni.navigateBack(), 600)
+  try {
+    await saveVisit(petId, {
+      ...form,
+      cost: form.cost === '' ? null : Number(form.cost)
+    })
+    uni.showToast({ title: '已保存', icon: 'success' })
+    setTimeout(() => uni.navigateBack(), 600)
+  } catch (e) {
+    if (!e.silent) uni.showToast({ title: e.message || '保存失败', icon: 'none' })
+  }
 }
 </script>
 

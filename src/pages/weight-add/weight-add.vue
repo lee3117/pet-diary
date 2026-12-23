@@ -48,10 +48,14 @@ async function onSave() {
     uni.showToast({ title: '请先添加宠物', icon: 'none' })
     return
   }
-  await addWeight(pet.id, { weight: w, date: date.value, note: note.value })
-  await savePet({ ...pet, weight: w })
-  uni.showToast({ title: '已记录', icon: 'success' })
-  setTimeout(() => uni.navigateBack(), 600)
+  try {
+    await addWeight(pet.id, { weight: w, date: date.value, note: note.value })
+    await savePet({ ...pet, weight: w })
+    uni.showToast({ title: '已记录', icon: 'success' })
+    setTimeout(() => uni.navigateBack(), 600)
+  } catch (e) {
+    if (!e.silent) uni.showToast({ title: e.message || '保存失败', icon: 'none' })
+  }
 }
 </script>
 

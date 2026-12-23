@@ -55,6 +55,7 @@ import { ref, computed } from 'vue'
 import { onShow } from '@dcloudio/uni-app'
 import { getCurrentPet, getVisits, deleteVisit } from '@/utils/store.js'
 import { resolveFileUrl } from '@/utils/api.js'
+import { requireLogin } from '@/utils/guard.js'
 
 const pet = ref(null)
 const visits = ref([])
@@ -71,7 +72,8 @@ onShow(() => {
   load()
 })
 
-function goAdd() {
+async function goAdd() {
+  if (!(await requireLogin())) return
   uni.navigateTo({ url: '/pages/visit-add/visit-add' })
 }
 
@@ -100,8 +102,9 @@ function previewPhoto() {
   })
 }
 
-function onDeleteDetail() {
+async function onDeleteDetail() {
   if (!detailVisit.value) return
+  if (!(await requireLogin())) return
   const id = detailVisit.value.id
   uni.showModal({
     title: '确认删除',

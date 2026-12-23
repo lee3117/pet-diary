@@ -38,6 +38,26 @@ const { uploadBuffer, deleteCloudFile, extractImage } = require('./storage')
 
 const router = express.Router()
 
+/* ---------------- 登录校验（未登录只能查看） ----------------
+ * 云模式下所有写请求（POST / PUT / DELETE）都要求：当前 OPENID 已经在 users 集合里有登录资料。
+ * 例外：/user/*（登录本身要能写）和 /upload（登录页上传头像时还没资料）。
+ * 本地开发模式没有 OPENID（req.openid 为空），直接放行，和原来一致。
+ * 前端页面入口 + store.js 也会拦，这里是最后一道，客户端绕不过去。 */
+router.use(async (req, res, next) => {
+  try {
+    if (!req.openid) return next()
+    const method = (req.method || 'GET').toUpperCase()
+    if (method === 'GET' || method === 'HEAD' || method === 'OPTIONS') return next()
+    const p = req.path || ''
+    if (p.indexOf('/user/') === 0 || p === '/upload') return next()
+    const u = await getOne('users', { _openid: req.openid })
+    if (!u) return fail(res, 403, '请先登录后再操作', { code: 'LOGIN_REQUIRED' })
+    next()
+  } catch (e) {
+    next(e)
+  }
+})
+
 /* ---------------- 宠物头像 ----------------
  * 压缩范围（派蒙定的，和原来一样）：
  * - 压缩在小程序端做（uni.compressImage，质量 80，太大了再压到 60），

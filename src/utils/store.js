@@ -19,6 +19,7 @@
  */
 import * as api from './api.js'
 import { todayStr, addDays } from './date.js'
+import { isLoggedIn, requireLogin, loginRequiredError } from './guard.js'
 import { DEFAULT_CHECKIN_TYPES, MAX_HOME_CHECKIN_TYPES, normalizeCheckinType } from '@/data/checkin-types.js'
 
 const LS_PETS = 'pet_diary_pets_v1'
@@ -77,11 +78,15 @@ function uid() { return Date.now().toString(36) + Math.random().toString(36).sli
 /* ---------------- 宠物 ---------------- */
 
 export async function getPets() {
+  // 未登录（没登录过 / 已退出）不加载数据，页面上是空的；登录后重新拉取
+  if (!(await isLoggedIn())) return []
   if (apiMode) return api.listPets()
   return lsGet(LS_PETS, [])
 }
 
 export async function savePet(pet) {
+  // 未登录不能写入（会跳登录页）
+  if (!(await requireLogin())) throw loginRequiredError()
   if (apiMode) {
     return pet.id ? api.updatePet(pet.id, pet) : api.createPet(pet)
   }
@@ -99,6 +104,8 @@ export async function savePet(pet) {
 }
 
 export async function deletePet(id) {
+  // 未登录不能写入（会跳登录页）
+  if (!(await requireLogin())) throw loginRequiredError()
   if (apiMode) return api.deletePet(id)
   lsSet(LS_PETS, lsGet(LS_PETS, []).filter(p => String(p.id) !== String(id)))
   lsSet(LS_CHECKIN_TYPES, lsGet(LS_CHECKIN_TYPES, []).filter(x => String(x.pet_id) !== String(id)))
@@ -126,6 +133,7 @@ export async function getCurrentPet() {
 
 /** 该宠物的打卡类型列表（动态配置，非写死常量）。演示模式下按内置 5 项补种。 */
 export async function getCheckinTypes(petId) {
+  if (!(await isLoggedIn())) return []
   if (apiMode) return api.listCheckinTypes(petId)
   const all = lsGet(LS_CHECKIN_TYPES, [])
   const arr = Array.isArray(all) ? all : []
@@ -138,6 +146,8 @@ export async function getCheckinTypes(petId) {
 }
 
 export async function saveCheckinType(petId, type) {
+  // 未登录不能写入（会跳登录页）
+  if (!(await requireLogin())) throw loginRequiredError()
   if (apiMode) {
     return type.dbId ? api.updateCheckinType(type.dbId, type) : api.createCheckinType(petId, type)
   }
@@ -170,6 +180,8 @@ export async function saveCheckinType(petId, type) {
 }
 
 export async function deleteCheckinType(petId, type) {
+  // 未登录不能写入（会跳登录页）
+  if (!(await requireLogin())) throw loginRequiredError()
   if (apiMode) return api.deleteCheckinType(type.dbId)
   if (type.isBuiltin) throw new Error('内置打卡项不能删除，可以先把它隐藏')
   const used = lsGet(LS_CHECKINS, []).some(c => String(c.pet_id) === String(petId) && c.type === type.id)
@@ -180,6 +192,8 @@ export async function deleteCheckinType(petId, type) {
 
 /** 上下移动：交换相邻两项的 sortOrder */
 export async function moveCheckinType(petId, type, dir) {
+  // 未登录不能写入（会跳登录页）
+  if (!(await requireLogin())) throw loginRequiredError()
   const list = await getCheckinTypes(petId)
   const i = list.findIndex(t => t.id === type.id)
   const j = i + dir
@@ -197,6 +211,7 @@ export async function moveCheckinType(petId, type, dir) {
 /* ---------------- 打卡 ---------------- */
 
 export async function getCheckins(petId, date) {
+  if (!(await isLoggedIn())) return []
   if (apiMode) return api.getCheckins(petId, date)
   return lsGet(LS_CHECKINS, [])
     .filter(c => String(c.pet_id) === String(petId) && c.date === date)
@@ -204,6 +219,8 @@ export async function getCheckins(petId, date) {
 }
 
 export async function addCheckin(petId, checkin, force = false) {
+  // 未登录不能写入（会跳登录页）
+  if (!(await requireLogin())) throw loginRequiredError()
   if (apiMode) return api.addCheckin(petId, checkin, force)
   const all = lsGet(LS_CHECKINS, [])
   const item = { ...checkin, id: uid(), pet_id: petId, created_at: Date.now() }
@@ -213,6 +230,8 @@ export async function addCheckin(petId, checkin, force = false) {
 }
 
 export async function deleteCheckin(id) {
+  // 未登录不能写入（会跳登录页）
+  if (!(await requireLogin())) throw loginRequiredError()
   if (apiMode) return api.deleteCheckin(id)
   lsSet(LS_CHECKINS, lsGet(LS_CHECKINS, []).filter(c => String(c.id) !== String(id)))
 }
@@ -220,6 +239,7 @@ export async function deleteCheckin(id) {
 /* ---------------- 提醒 ---------------- */
 
 export async function getReminders(petId) {
+  if (!(await isLoggedIn())) return []
   if (apiMode) return api.listReminders(petId)
   return lsGet(LS_REMINDERS, [])
     .filter(r => String(r.pet_id) === String(petId))
@@ -227,6 +247,8 @@ export async function getReminders(petId) {
 }
 
 export async function saveReminder(petId, reminder) {
+  // 未登录不能写入（会跳登录页）
+  if (!(await requireLogin())) throw loginRequiredError()
   if (apiMode) {
     return reminder.id ? api.updateReminder(reminder.id, reminder) : api.addReminder(petId, reminder)
   }
@@ -242,6 +264,8 @@ export async function saveReminder(petId, reminder) {
 }
 
 export async function setReminderDone(id, done) {
+  // 未登录不能写入（会跳登录页）
+  if (!(await requireLogin())) throw loginRequiredError()
   if (apiMode) return api.updateReminder(id, { done: done ? 1 : 0 })
   const all = lsGet(LS_REMINDERS, [])
   const item = all.find(r => String(r.id) === String(id))
@@ -254,6 +278,8 @@ export async function setReminderDone(id, done) {
 }
 
 export async function deleteReminder(id) {
+  // 未登录不能写入（会跳登录页）
+  if (!(await requireLogin())) throw loginRequiredError()
   if (apiMode) return api.deleteReminder(id)
   lsSet(LS_REMINDERS, lsGet(LS_REMINDERS, []).filter(r => String(r.id) !== String(id)))
 }
@@ -261,6 +287,7 @@ export async function deleteReminder(id) {
 /* ---------------- 体重 ---------------- */
 
 export async function getWeights(petId) {
+  if (!(await isLoggedIn())) return []
   if (apiMode) return api.listWeights(petId)
   return lsGet(LS_WEIGHTS, [])
     .filter(w => String(w.pet_id) === String(petId))
@@ -268,6 +295,8 @@ export async function getWeights(petId) {
 }
 
 export async function addWeight(petId, weight) {
+  // 未登录不能写入（会跳登录页）
+  if (!(await requireLogin())) throw loginRequiredError()
   if (apiMode) return api.addWeight(petId, weight)
   const all = lsGet(LS_WEIGHTS, [])
   const item = { ...weight, id: uid(), pet_id: petId, created_at: Date.now() }
@@ -279,6 +308,7 @@ export async function addWeight(petId, weight) {
 /* ---------------- 就诊记录 ---------------- */
 
 export async function getVisits(petId) {
+  if (!(await isLoggedIn())) return []
   if (apiMode) return api.listVisits(petId)
   return lsGet(LS_VISITS, [])
     .filter(v => String(v.pet_id) === String(petId))
@@ -286,6 +316,8 @@ export async function getVisits(petId) {
 }
 
 export async function saveVisit(petId, visit) {
+  // 未登录不能写入（会跳登录页）
+  if (!(await requireLogin())) throw loginRequiredError()
   if (apiMode) return api.addVisit(petId, visit)
   const all = lsGet(LS_VISITS, [])
   const item = { ...visit, id: uid(), pet_id: petId, created_at: Date.now() }
@@ -295,6 +327,8 @@ export async function saveVisit(petId, visit) {
 }
 
 export async function deleteVisit(id) {
+  // 未登录不能写入（会跳登录页）
+  if (!(await requireLogin())) throw loginRequiredError()
   if (apiMode) return api.deleteVisit(id)
   lsSet(LS_VISITS, lsGet(LS_VISITS, []).filter(v => String(v.id) !== String(id)))
 }
@@ -302,6 +336,7 @@ export async function deleteVisit(id) {
 /* ---------------- 统计 ---------------- */
 
 export async function getStats(petId, days = 7) {
+  if (!(await isLoggedIn())) return { counts: {}, total: 0, streak: 0, recent: [], weights: [] }
   if (apiMode) return api.getStats(petId, days)
   const today = todayStr()
   const counts = {}

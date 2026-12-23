@@ -47,6 +47,7 @@ import { onShow } from '@dcloudio/uni-app'
 import { reminderKindLabel } from '@/data/checkin-types.js'
 import { daysUntil } from '@/utils/date.js'
 import { getCurrentPet, getReminders, setReminderDone, deleteReminder } from '@/utils/store.js'
+import { requireLogin } from '@/utils/guard.js'
 
 const pet = ref(null)
 const all = ref([])
@@ -72,15 +73,18 @@ onShow(() => {
 })
 
 async function onToggle(r) {
+  if (!(await requireLogin())) return
   await setReminderDone(r.id, !r.done)
   await load()
 }
 
-function goEdit(id) {
+async function goEdit(id) {
+  if (!(await requireLogin())) return
   uni.navigateTo({ url: '/pages/reminder-edit/reminder-edit' + (id ? `?id=${id}` : '') })
 }
 
-function onDelete(r) {
+async function onDelete(r) {
+  if (!(await requireLogin())) return
   uni.showModal({
     title: '确认删除',
     content: `确定删除「${r.title}」这条提醒吗？`,

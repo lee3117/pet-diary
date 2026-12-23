@@ -108,6 +108,7 @@ import { CHECKIN_TYPES, homeCheckinTypes, reminderKindLabel, iconSrc } from '@/d
 import { todayStr, nowTimeStr, dateText, daysUntil } from '@/utils/date.js'
 import { init, isDemo, getCurrentPet, getCheckinTypes, getCheckins, addCheckin, getReminders, getWeights } from '@/utils/store.js'
 import { DEFAULT_FEEDER } from '@/config.js'
+import { requireLogin } from '@/utils/guard.js'
 
 const today = todayStr()
 const demo = ref(false)
@@ -138,7 +139,16 @@ async function load() {
   await init()
   demo.value = isDemo()
   pet.value = await getCurrentPet()
-  if (!pet.value) return
+  if (!pet.value) {
+    // 未登录 / 没有宠物：页面数据一并清空（退出登录后不会残留上次的内容）
+    allTypes.value = []
+    checkins.value = []
+    doneCount.value = 0
+    nextReminder.value = null
+    weightPoints.value = []
+    weightDelta.value = ''
+    return
+  }
   try {
     allTypes.value = await getCheckinTypes(pet.value.id)
   } catch (e) {
@@ -173,6 +183,8 @@ onPullDownRefresh(async () => {
 /** 点待办行：已打卡则提示，未打卡则直接打卡一次 */
 async function onTaskTap(t) {
   if (!pet.value) return
+  // 未登录只能查看：打卡属于“添加”，先登录
+  if (!(await requireLogin())) return
   if (taskDone(t.id)) {
     const c = checkins.value.find(x => x.type === t.id)
     uni.showModal({
@@ -221,14 +233,16 @@ async function doCheckin(t, force) {
 function goCheckinTypes() {
   uni.navigateTo({ url: '/pages/checkin-types/checkin-types' })
 }
-function goPetEdit() {
+async function goPetEdit() {
+  if (!(await requireLogin())) return
   const q = pet.value ? `?id=${pet.value.id}` : ''
   uni.navigateTo({ url: '/pages/pet-edit/pet-edit' + q })
 }
 function goReminders() {
   uni.navigateTo({ url: '/pages/reminders/reminders' })
 }
-function goWeightAdd() {
+async function goWeightAdd() {
+  if (!(await requireLogin())) return
   uni.navigateTo({ url: '/pages/weight-add/weight-add' })
 }
 </script>

@@ -57,21 +57,6 @@
         <text class="menu-label">就诊记录</text>
         <text class="muted">›</text>
       </view>
-      <view class="menu-row" @click="showSync">
-        <image class="menu-icon" src="/static/icons/cloud.png" mode="aspectFit" />
-        <text class="menu-label">云同步</text>
-        <text class="muted">{{ backendText }} ›</text>
-      </view>
-      <view class="menu-row" @click="showTodo('数据导出')">
-        <image class="menu-icon" src="/static/icons/download.png" mode="aspectFit" />
-        <text class="menu-label">数据导出</text>
-        <text class="muted">›</text>
-      </view>
-      <view class="menu-row" @click="showTodo('去广告会员')">
-        <image class="menu-icon" src="/static/icons/crown.png" mode="aspectFit" />
-        <text class="menu-label">去广告会员</text>
-        <text class="muted">›</text>
-      </view>
       <view class="menu-row" @click="showAbout">
         <image class="menu-icon" src="/static/icons/info.png" mode="aspectFit" />
         <text class="menu-label">关于我们</text>
@@ -91,8 +76,9 @@ import { ref, computed } from 'vue'
 import { onShow } from '@dcloudio/uni-app'
 import { petAgeText } from '@/utils/date.js'
 import { init, isDemo, getPets, getCurrentPet, getCurrentPetId, setCurrentPetId } from '@/utils/store.js'
-import { resolveAvatarUrl, whoami, getUserProfile } from '@/utils/api.js'
+import { resolveAvatarUrl, getUserProfile } from '@/utils/api.js'
 import { isGuest, setGuest } from '@/utils/auth.js'
+import { requireLogin, clearLoginCache } from '@/utils/guard.js'
 
 const pets = ref([])
 const pet = ref(null)
@@ -140,16 +126,22 @@ async function loadProfile() {
 function logout() {
   uni.showModal({
     title: '退出登录',
-    content: '退出后这个页面会显示成未登录的样子，宠物数据不受影响，随时可以再登录。',
+    content: '退出后会清空页面上的数据，云端记录不受影响；重新登录后会自动加载回来。',
     success: (r) => {
       if (!r.confirm) return
       setGuest(true)
+      clearLoginCache()
       try { uni.removeStorageSync(PROFILE_KEY) } catch (e) { /* 忽略 */ }
       profileNick.value = ''
       profileAvatar.value = ''
       phoneMasked.value = ''
       loggedIn.value = false
+      // 数据一并清空：宠物列表等全部置空（云端数据不删，重新登录后再加载）
+      pets.value = []
+      pet.value = null
+      currentPetId.value = ''
       uni.showToast({ title: '已退出登录', icon: 'success' })
+      load()
     }
   })
 }
@@ -187,7 +179,8 @@ function switchPet(p) {
   uni.switchTab({ url: '/pages/index/index' })
 }
 
-function goPetEdit(id) {
+async function goPetEdit(id) {
+  if (!(await requireLogin())) return
   uni.navigateTo({ url: '/pages/pet-edit/pet-edit' + (id ? `?id=${id}` : '') })
 }
 function goCheckinTypes() {
@@ -198,32 +191,6 @@ function goReminders() {
 }
 function goVisits() {
   uni.navigateTo({ url: '/pages/visits/visits' })
-}
-async function showSync() {
-  // 弹窗里顺带显示当前用户的 OPENID：导数据进云数据库时，
-  // 要把 JSON 里的 _openid 填成这一串（见 README“多用户隔离”一节）；
-  // 本地模式没有 OPENID，拿不到就不显示这一行。
-  let openidLine = ''
-  if (!isDemo()) {
-    try {
-      const r = await whoami()
-      if (r && r.openid) {
-        openidLine = `\n\n我的 OPENID：${r.openid}\n（导数据进云数据库时，把 JSON 里的 _openid 填成这一串）`
-      } else {
-        openidLine = '\n\n当前为本地模式，未按 OPENID 隔离数据。'
-      }
-    } catch (e) { /* 拿不到就不显示 */ }
-  }
-  uni.showModal({
-    title: '云同步',
-    content: backendText.value === '已连接后端'
-      ? '后端已连接，数据实时保存在云数据库中（按你的微信 OPENID 隔离，别人看不到你的数据）。' + openidLine
-      : '当前为演示模式：数据只保存在本机。启动 server/ 后端并连上云数据库后，数据会自动同步。',
-    showCancel: false
-  })
-}
-function showTodo(name) {
-  uni.showToast({ title: `${name}第二期再做`, icon: 'none' })
 }
 function showAbout() {
   uni.showModal({

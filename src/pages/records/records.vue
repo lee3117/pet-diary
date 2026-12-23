@@ -51,6 +51,7 @@ import { onShow } from '@dcloudio/uni-app'
 import { checkinType, homeCheckinTypes, iconSrc } from '@/data/checkin-types.js'
 import { todayStr, addDays, weekdayLabel, dateText } from '@/utils/date.js'
 import { getCurrentPet, getCheckinTypes, getCheckins, deleteCheckin } from '@/utils/store.js'
+import { requireLogin } from '@/utils/guard.js'
 
 const pet = ref(null)
 const selectedDate = ref(todayStr())
@@ -104,7 +105,12 @@ const rows = computed(() => {
 
 async function load() {
   pet.value = await getCurrentPet()
-  if (!pet.value) return
+  if (!pet.value) {
+    // 未登录 / 没有宠物：清空记录（退出登录后不残留）
+    allTypes.value = []
+    doneList.value = []
+    return
+  }
   allTypes.value = await getCheckinTypes(pet.value.id)
   doneList.value = await getCheckins(pet.value.id, selectedDate.value)
 }
@@ -118,12 +124,15 @@ onShow(() => {
   load()
 })
 
-function goAdd() {
+async function goAdd() {
+  if (!(await requireLogin())) return
   uni.navigateTo({ url: `/pages/checkin-add/checkin-add?date=${selectedDate.value}` })
 }
 
 /** 点已打卡行：可删除；点待进行行：直接打卡 */
-function onRowTap(r) {
+async function onRowTap(r) {
+  // 点未打卡行=去打卡（写），点已打卡行=删除（写）：都要先登录
+  if (!(await requireLogin())) return
   if (!r.done) {
     uni.navigateTo({ url: `/pages/checkin-add/checkin-add?date=${selectedDate.value}&type=${r.type}` })
     return

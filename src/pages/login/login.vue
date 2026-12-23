@@ -57,9 +57,6 @@
       <button v-else class="btn-ghost" :disabled="saving" @click="onUnbindHint">已绑定 {{ phoneMasked }}</button>
     </view>
 
-    <view class="footer">
-      <text class="link" @click="skipLogin">先不登录，直接使用</text>
-    </view>
   </view>
 </template>
 
@@ -72,6 +69,7 @@ import { onLoad } from '@dcloudio/uni-app'
 import { getUserProfile, saveUserProfile, bindPhone, uploadImage, resolveAvatarUrl } from '@/utils/api.js'
 import { PHONE_LOGIN_ENABLED } from '@/config.js'
 import { isGuest, setGuest } from '@/utils/auth.js'
+import { clearLoginCache } from '@/utils/guard.js'
 
 const PROFILE_KEY = 'userProfile'
 
@@ -91,7 +89,7 @@ onLoad(async () => {
     const saved = uni.getStorageSync(PROFILE_KEY)
     if (saved && saved.nickName) nickName.value = saved.nickName
   } catch (e) { /* 读不到就空着 */ }
-  // 访客状态（刚点过“先不登录”或退出登录）：不要把服务端那份资料填回来，
+  // 访客状态（退出登录过）：不要把服务端那份资料填回来，
   // 否则用户会以为“没登录却还是显示微信用户”
   if (isGuest()) return
   try {
@@ -140,6 +138,7 @@ async function submitWechat() {
     } catch (e) { /* 存不下也不影响 */ }
     avatarTemp.value = ''
     setGuest(false)
+    clearLoginCache()
     uni.showToast({ title: '登录成功', icon: 'success' })
     setTimeout(goBack, 600)
   } catch (e) {
@@ -182,6 +181,7 @@ async function onGetPhoneNumber(e) {
       if (r.user.nick_name) nickName.value = r.user.nick_name
     }
     setGuest(false)
+    clearLoginCache()
     uni.showToast({ title: '手机号登录成功', icon: 'success' })
     setTimeout(goBack, 600)
   } catch (e) {
@@ -201,11 +201,6 @@ function goBack() {
   else uni.switchTab({ url: '/pages/mine/mine' })
 }
 
-/** 先不登录：标记访客状态，回到上一页就是“未登录”的样子 */
-function skipLogin() {
-  setGuest(true)
-  goBack()
-}
 </script>
 
 <style>
@@ -298,14 +293,5 @@ function skipLogin() {
   border-radius: 40rpx;
   font-size: 30rpx;
   padding: 20rpx 0;
-}
-.footer {
-  text-align: center;
-  margin-top: 40rpx;
-}
-.link {
-  font-size: 26rpx;
-  color: var(--muted);
-  text-decoration: underline;
 }
 </style>

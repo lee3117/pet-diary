@@ -44,6 +44,7 @@ import { ref, computed } from 'vue'
 import { onShow } from '@dcloudio/uni-app'
 import { MAX_HOME_CHECKIN_TYPES, iconSrc } from '@/data/checkin-types.js'
 import { init, getCurrentPet, getCheckinTypes, saveCheckinType, deleteCheckinType, moveCheckinType } from '@/utils/store.js'
+import { requireLogin } from '@/utils/guard.js'
 
 const MAX_HOME = MAX_HOME_CHECKIN_TYPES
 const pet = ref(null)
@@ -66,15 +67,18 @@ onShow(() => {
   load()
 })
 
-function goPetEdit() {
+async function goPetEdit() {
+  if (!(await requireLogin())) return
   uni.navigateTo({ url: '/pages/pet-edit/pet-edit' })
 }
-function goEdit(t) {
+async function goEdit(t) {
+  if (!(await requireLogin())) return
   const q = t ? `?id=${encodeURIComponent(t.id)}` : ''
   uni.navigateTo({ url: '/pages/checkin-type-edit/checkin-type-edit' + q })
 }
 
 async function onToggleHome(t, value) {
+  if (!(await requireLogin())) { await load(); return }
   // 开关已在选满时禁用，这里是双保险：直接调接口绕过前端时后端也会拦
   if (value && !t.showOnHome && homeCount.value >= MAX_HOME) {
     uni.showToast({ title: `首页最多展示 ${MAX_HOME} 项，先关掉一项`, icon: 'none' })
@@ -91,10 +95,12 @@ async function onToggleHome(t, value) {
 }
 
 async function onMove(t, dir) {
+  if (!(await requireLogin())) return
   types.value = await moveCheckinType(pet.value.id, t, dir)
 }
 
-function onDelete(t) {
+async function onDelete(t) {
+  if (!(await requireLogin())) return
   uni.showModal({
     title: '删除打卡项',
     content: `确定删除“${t.label}”吗？${t.isBuiltin ? '内置项不能删除。' : '已有打卡记录时不能删除，只能隐藏。'}`,

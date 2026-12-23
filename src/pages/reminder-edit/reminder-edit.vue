@@ -83,13 +83,17 @@ async function onSave() {
     uni.showToast({ title: '请选择下次日期', icon: 'none' })
     return
   }
-  await saveReminder(petId, {
-    ...form,
-    title: form.title.trim(),
-    cycle_days: form.cycle_days === '' ? null : Number(form.cycle_days)
-  })
-  uni.showToast({ title: '已保存', icon: 'success' })
-  setTimeout(() => uni.navigateBack(), 600)
+  try {
+    await saveReminder(petId, {
+      ...form,
+      title: form.title.trim(),
+      cycle_days: form.cycle_days === '' ? null : Number(form.cycle_days)
+    })
+    uni.showToast({ title: '已保存', icon: 'success' })
+    setTimeout(() => uni.navigateBack(), 600)
+  } catch (e) {
+    if (!e.silent) uni.showToast({ title: e.message || '保存失败', icon: 'none' })
+  }
 }
 </script>
 

@@ -71,6 +71,7 @@ import WeightChart from '@/components/weight-chart.vue'
 import { homeCheckinTypes, iconSrc } from '@/data/checkin-types.js'
 import { todayStr, addDays } from '@/utils/date.js'
 import { getCurrentPet, getCheckinTypes, getStats, getWeights } from '@/utils/store.js'
+import { requireLogin } from '@/utils/guard.js'
 
 const pet = ref(null)
 const streak = ref(0)
@@ -84,7 +85,18 @@ const avgWeight = ref('')
 
 async function load() {
   pet.value = await getCurrentPet()
-  if (!pet.value) return
+  if (!pet.value) {
+    // 未登录 / 没有宠物：统计数据一并清空（退出登录后不残留）
+    total.value = 0
+    streak.value = 0
+    weekDays.value = 0
+    monthDays.value = 0
+    bars.value = []
+    weightPoints.value = []
+    weightDelta.value = ''
+    avgWeight.value = ''
+    return
+  }
   const stats = await getStats(pet.value.id, 7)
   total.value = stats.total || 0
   streak.value = stats.streak || 0
@@ -124,7 +136,8 @@ onShow(() => {
   load()
 })
 
-function goWeightAdd() {
+async function goWeightAdd() {
+  if (!(await requireLogin())) return
   uni.navigateTo({ url: '/pages/weight-add/weight-add' })
 }
 function goVisits() {
