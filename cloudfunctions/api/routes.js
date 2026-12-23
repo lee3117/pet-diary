@@ -320,7 +320,7 @@ router.delete('/pets/:id', handler(async (req, res) => {
   // 旧头像和就诊照片也从云存储上删掉（原来只删头像，就诊照片会成孤儿文件）
   if (row && row.avatar_url) await deleteCloudFile(row.avatar_url)
   for (const v of visits) {
-    if (v.photo_url) await deleteCloudFile(v.photo_url)
+    for (const url of visitPhotoUrls(v)) await deleteCloudFile(url)
   }
   ok(res, { deleted: true })
 }))
@@ -546,6 +546,13 @@ router.delete('/weights/:id', handler(async (req, res) => {
 
 /* ---------------- 就诊记录 ---------------- */
 
+/** 就诊照片列表：新数据存 photo_urls 数组（最多 2 张），老数据只有 photo_url 单张，统一成数组 */
+function visitPhotoUrls(v) {
+  if (!v) return []
+  if (Array.isArray(v.photo_urls) && v.photo_urls.length) return v.photo_urls.filter(Boolean)
+  return v.photo_url ? [v.photo_url] : []
+}
+
 router.get('/pets/:id/visits', handler(async (req, res) => {
   const pid = toId(req.params.id)
   if (!(await getOwnedPet(req, pid))) return fail(res, 404, '找不到这只宠物')
@@ -559,15 +566,19 @@ router.get('/pets/:id/visits', handler(async (req, res) => {
 }))
 
 router.post('/pets/:id/visits', handler(async (req, res) => {
-  const { visit_date, hospital = '', reason = '', diagnosis = '', cost = null, photo_url = '', note = '' } = req.body || {}
+  const { visit_date, hospital = '', reason = '', diagnosis = '', cost = null, photo_url = '', photo_urls, note = '' } = req.body || {}
   if (!visit_date) return fail(res, 400, '请填写就诊日期')
   const pid = toId(req.params.id)
   if (!(await getOwnedPet(req, pid))) return fail(res, 404, '找不到这只宠物')
+  // 照片最多 2 张：优先用 photo_urls 数组，老客户端只传 photo_url 单张也能存
+  const urls = (Array.isArray(photo_urls) ? photo_urls : [photo_url])
+    .filter(u => typeof u === 'string' && u)
+    .slice(0, 2)
   const id = nextId()
   await addDoc('visits', {
     ...ownerField(req),
     id, pet_id: pid, visit_date, hospital, reason, diagnosis,
-    cost, photo_url, note, created_at: nowIso(),
+    cost, photo_url: urls[0] || '', photo_urls: urls, note, created_at: nowIso(),
   })
   const row = await getOne('visits', own(req, { id }))
   ok(res, pub(row))
@@ -578,7 +589,7 @@ router.delete('/visits/:id', handler(async (req, res) => {
   const vid = toId(req.params.id)
   const row = await getOne('visits', own(req, { id: vid }))
   await removeWhere('visits', own(req, { id: vid }))
-  if (row && row.photo_url) await deleteCloudFile(row.photo_url)
+  for (const url of visitPhotoUrls(row)) await deleteCloudFile(url)
   ok(res, { deleted: true })
 }))
 

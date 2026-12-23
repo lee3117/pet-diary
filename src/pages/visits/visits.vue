@@ -5,7 +5,7 @@
         <image class="visit-icon" src="/static/icons/cross.png" mode="aspectFit" />
         <view class="visit-info">
           <text class="visit-title">{{ v.visit_date }} · {{ v.hospital || '未填医院' }}</text>
-          <text class="muted">{{ v.reason || '就诊' }}{{ v.cost ? ` · ¥${v.cost}` : '' }}{{ v.photo_url ? ' · 有照片' : '' }}</text>
+          <text class="muted">{{ v.reason || '就诊' }}{{ v.cost ? ` · ¥${v.cost}` : '' }}{{ hasPhoto(v) ? ' · 有照片' : '' }}</text>
         </view>
         <text class="muted">›</text>
       </view>
@@ -35,9 +35,11 @@
           <view class="detail-row" v-if="detailVisit.note"><text class="detail-label">备注</text><text class="detail-value">{{ detailVisit.note }}</text></view>
           <view class="detail-photo">
             <text class="detail-label">药单 / 化验单照片</text>
-            <image v-if="photoSrc" :src="photoSrc" class="photo" mode="aspectFill" @click="previewPhoto" />
+            <view v-if="photoSrcs.length" class="photo-list">
+              <image v-for="(src, i) in photoSrcs" :key="src + i" :src="src" class="photo" mode="aspectFill" @click="previewPhoto(i)" />
+            </view>
             <text v-else class="muted">没有上传照片</text>
-            <text v-if="photoSrc" class="muted photo-tip">点图片看完整大图</text>
+            <text v-if="photoSrcs.length" class="muted photo-tip">点图片看完整大图</text>
           </view>
         </scroll-view>
         <view class="detail-actions">
@@ -87,18 +89,26 @@ function closeDetail() {
   detailVisit.value = null
 }
 
-/** 照片地址：后端存的 /uploads/xxx 拼成完整地址，本机临时图原样用 */
-const photoSrc = computed(() => {
-  if (!detailVisit.value || !detailVisit.value.photo_url) return ''
-  return resolveFileUrl(detailVisit.value.photo_url)
-})
+/** 一条记录的照片列表：新数据 photo_urls 数组（最多 2 张），老数据只有 photo_url 单张 */
+function visitPhotos(v) {
+  if (!v) return []
+  if (Array.isArray(v.photo_urls) && v.photo_urls.length) return v.photo_urls.filter(Boolean)
+  return v.photo_url ? [v.photo_url] : []
+}
 
-/** 点图片：系统图片预览，可缩放、滑动看完整大图 */
-function previewPhoto() {
-  if (!photoSrc.value) return
+function hasPhoto(v) {
+  return visitPhotos(v).length > 0
+}
+
+/** 照片地址：云存储 fileID 换成临时链接，本机临时图原样用 */
+const photoSrcs = computed(() => visitPhotos(detailVisit.value).map(u => resolveFileUrl(u)))
+
+/** 点图片：系统图片预览，可缩放、左右滑动看完整大图 */
+function previewPhoto(i) {
+  if (!photoSrcs.value.length) return
   uni.previewImage({
-    urls: [photoSrc.value],
-    current: photoSrc.value
+    urls: photoSrcs.value,
+    current: photoSrcs.value[i]
   })
 }
 
@@ -228,8 +238,13 @@ async function onDeleteDetail() {
   width: auto;
   margin-bottom: 12rpx;
 }
+.photo-list {
+  display: flex;
+  gap: 16rpx;
+}
 .photo {
-  width: 100%;
+  flex: 1;
+  min-width: 0;
   height: 360rpx;
   border-radius: 16rpx;
   background: #ffffff;

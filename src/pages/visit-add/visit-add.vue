@@ -24,10 +24,13 @@
         <input class="input" v-model="form.cost" type="digit" placeholder="比如：280" />
       </view>
       <view class="field">
-        <text class="label">药单 / 化验单照片</text>
+        <text class="label">药单 / 化验单照片（最多 2 张）</text>
         <view class="photo-row">
-          <image v-if="photoPreview" :src="photoPreview" class="photo-preview" mode="aspectFill" @click="choosePhoto" />
-          <view v-else class="photo-add" @click="choosePhoto">+ 拍照 / 选图</view>
+          <view v-for="(src, i) in photos" :key="src + i" class="photo-item">
+            <image :src="src" class="photo-preview" mode="aspectFill" @click="previewPhoto(i)" />
+            <view class="photo-del" @click="removePhoto(i)">×</view>
+          </view>
+          <view v-if="photos.length < MAX_PHOTOS" class="photo-add" @click="choosePhoto">+ 拍照 / 选图</view>
         </view>
         <text class="muted">照片只保存在你自己的后端 / 本机，不对外公开。</text>
       </view>
@@ -41,7 +44,7 @@
 </template>
 
 <script setup>
-// 添加就诊记录：药单照片可拍照上传到后端 uploads/；演示模式下只存本机临时路径
+// 添加就诊记录：药单照片最多 2 张，拍照上传到云存储；演示模式下只存本机临时路径
 import { ref, reactive } from 'vue'
 import { onLoad } from '@dcloudio/uni-app'
 import { todayStr } from '@/utils/date.js'
@@ -55,10 +58,10 @@ const form = reactive({
   reason: '',
   diagnosis: '',
   cost: '',
-  photo_url: '',
   note: ''
 })
-const photoPreview = ref('')
+const MAX_PHOTOS = 2
+const photos = ref([]) // 本机临时路径，最多 MAX_PHOTOS 张
 let petId = ''
 
 onLoad(async () => {
@@ -67,15 +70,24 @@ onLoad(async () => {
 })
 
 function choosePhoto() {
+  const remain = MAX_PHOTOS - photos.value.length
+  if (remain <= 0) return
   uni.chooseImage({
-    count: 1,
+    count: remain,
     sizeType: ['compressed'],
     sourceType: ['album', 'camera'],
     success: (res) => {
-      photoPreview.value = res.tempFilePaths[0]
-      form.photo_url = res.tempFilePaths[0]
+      photos.value = photos.value.concat(res.tempFilePaths).slice(0, MAX_PHOTOS)
     }
   })
+}
+
+function removePhoto(i) {
+  photos.value.splice(i, 1)
+}
+
+function previewPhoto(i) {
+  uni.previewImage({ urls: photos.value, current: photos.value[i] })
 }
 
 async function onSave() {
@@ -83,19 +95,29 @@ async function onSave() {
     uni.showToast({ title: '请先添加宠物', icon: 'none' })
     return
   }
-  // API 模式：先把照片传到后端，拿到 /uploads/xxx 地址再存记录
-  if (photoPreview.value && !isDemo()) {
-    try {
-      const up = await uploadImage(photoPreview.value)
-      form.photo_url = up.url || ''
-    } catch (e) {
-      uni.showToast({ title: '照片上传失败，先不存照片', icon: 'none' })
-      form.photo_url = ''
+  // API 模式：先逐张把照片传到云存储，拿到 fileID 再存记录；演示模式存本机临时路径
+  let photoUrls = photos.value.slice()
+  if (photoUrls.length && !isDemo()) {
+    const uploaded = []
+    let failed = 0
+    for (const path of photoUrls) {
+      try {
+        const up = await uploadImage(path)
+        if (up && up.url) uploaded.push(up.url)
+        else failed++
+      } catch (e) {
+        failed++
+      }
     }
+    if (failed) uni.showToast({ title: '有照片上传失败，先不存那几张', icon: 'none' })
+    photoUrls = uploaded
   }
   try {
     await saveVisit(petId, {
       ...form,
+      // photo_url 保留第一张，兼容老版本读取；photo_urls 是完整列表（最多 2 张）
+      photo_url: photoUrls[0] || '',
+      photo_urls: photoUrls,
       cost: form.cost === '' ? null : Number(form.cost)
     })
     uni.showToast({ title: '已保存', icon: 'success' })
@@ -131,6 +153,23 @@ async function onSave() {
 }
 .photo-row {
   display: flex;
+  gap: 20rpx;
+}
+.photo-item {
+  position: relative;
+}
+.photo-del {
+  position: absolute;
+  top: -14rpx;
+  right: -14rpx;
+  width: 44rpx;
+  height: 44rpx;
+  line-height: 40rpx;
+  text-align: center;
+  border-radius: 50%;
+  background: rgba(0, 0, 0, 0.55);
+  color: #ffffff;
+  font-size: 32rpx;
 }
 .photo-add {
   width: 200rpx;
