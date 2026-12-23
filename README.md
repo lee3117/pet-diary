@@ -11,7 +11,7 @@
 |---|---|
 | 前端 | uni-app Vue 3（CLI + Vite 5），与能量日记同一套结构 |
 | 后端 | Node.js + Express，跑在微信云函数里（`cloudfunctions/api/`） |
-| 数据库 | 微信云数据库，6 个集合：`pets`、`checkins`、`checkin_types`、`weights`、`reminders`、`visits` |
+| 数据库 | 微信云数据库，7 个集合：`pets`、`checkins`、`checkin_types`、`weights`、`reminders`、`visits`、`users`、`users`（登录昵称头像） |
 | 文件存储 | 微信云存储（头像、就诊照片，返回 `cloud://` 地址，前端 `<image>` 直接用） |
 | 云开发 | 微信云开发，环境 ID `cloud1-d6g7htxf10d1eb4f0`（微信体验版套餐） |
 | 本地开发 | 同一份 Express 应用也可在本地跑（`server/` 启动器），连云数据库，见下文 |
@@ -69,7 +69,7 @@ pet-diary/
 
 微信开发者工具 → 顶部工具栏云朵图标 → 云开发控制台 → 左侧“数据库” → 点“添加集合”，建 6 个，名字和下面完全一致：
 
-`pets`、`checkins`、`checkin_types`、`weights`、`reminders`、`visits`
+`pets`、`checkins`、`checkin_types`、`weights`、`reminders`、`visits`、`users`
 
 集合权限用默认的“仅创建者可读写”就行——数据都是走云函数（服务端）读写的，小程序端不直连数据库，权限不影响使用。
 
@@ -190,7 +190,7 @@ curl http://localhost:3000/api/pets
 | GET/POST | `/api/pets/:id/reminders` | 提醒列表 / 新增提醒 |
 | PUT/DELETE | `/api/reminders/:id` | 修改提醒（含完成状态）/ 删除 |
 | GET/POST | `/api/pets/:id/weights` | 体重列表 / 记录体重（同步更新宠物当前体重） |
-| GET/POST | `/api/pets/:id/visits` | 就诊记录列表 / 新增 |
+| GET/POST | `/api/pets/:id/visits` | 就诊记录列表 / 新增（药单照片最多 2 张，存 `photo_urls` 数组，`photo_url` 保留第一张兼容老数据） |
 | DELETE | `/api/visits/:id` | 删除就诊记录（药单照片文件也一起从云存储删） |
 | GET | `/api/pets/:id/stats?days=7` | 统计：各类型次数（按实际类型动态统计，自定义项也计入）、连续打卡天数、近 30 天明细、体重序列 |
 | GET | `/api/whoami` | 只返回调用者的 OPENID（导数据填 `_openid` 用） |
@@ -256,7 +256,8 @@ curl http://localhost:3000/api/pets
 - **时区**：云函数容器是 UTC 时间，统计、连续打卡天数、“今天”都按北京时间（+8）算（`db.js` 的 `todayStr()`），和原来 MySQL 的 `CURDATE()` 一致；前端传的日期本来就是 `yyyy-MM-dd` 字符串，不受影响。
 - **提醒**：微信订阅消息一次授权只能推一次，不要承诺“每天自动推送”；到期提醒以小程序内待办为准。
 - **红线**：只做记录和提醒，不做疾病诊断、治疗、用药指导；就诊记录只是用户自己拍照存档的病历本。文案里禁用“诊疗”“疗效”“包治”等字眼。
-- **就诊详情**：列表点一行弹出自定义详情弹窗（系统弹窗放不下图片），显示日期、医院、事由、医生嘱咐、花费、备注和药单照片；点照片用 `uni.previewImage` 看完整大图（可缩放）；删除就诊记录时照片文件也一起删掉。列表里有照片的记录会标“📷有照片”。
+- **就诊照片**：添加就诊记录时药单 / 化验单照片**最多可上传 2 张**（`visit-add` 页 `MAX_PHOTOS = 2`，可选可删，选满后隐藏添加按钮），保存时逐张上传云存储，记录里存 `photo_urls` 数组、`photo_url` 保留第一张兼容老数据；云函数新增接口同样校验最多 2 张，老的单张记录照常显示。
+- **就诊详情**：列表点一行弹出自定义详情弹窗（系统弹窗放不下图片），显示日期、医院、事由、医生嘱咐、花费、备注和药单照片（最多 2 张并排显示）；点照片用 `uni.previewImage` 看完整大图（可缩放、左右滑动）；删除就诊记录（或删宠物）时照片文件也一起删掉。列表里有照片的记录会标“📷有照片”。
 - **备案以后再做**：发布上线前才需要小程序备案（审核数个工作日到两周）；本地开发、体验版都不需要备案。
 
 ## 发布上线（备案通过后）
