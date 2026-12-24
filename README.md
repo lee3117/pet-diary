@@ -11,7 +11,7 @@
 |---|---|
 | 前端 | uni-app Vue 3（CLI + Vite 5），与能量日记同一套结构 |
 | 后端 | Node.js + Express，跑在微信云函数里（`cloudfunctions/api/`） |
-| 数据库 | 微信云数据库，7 个集合：`pets`、`checkins`、`checkin_types`、`weights`、`reminders`、`visits`、`users`、`users`（登录昵称头像） |
+| 数据库 | 微信云数据库，7 个集合：`pets`、`checkins`、`checkin_types`、`weights`、`reminders`、`visits`、`users`（登录昵称头像） |
 | 文件存储 | 微信云存储（头像、就诊照片，返回 `cloud://` 地址，前端 `<image>` 直接用） |
 | 云开发 | 微信云开发，环境 ID `cloud1-d6g7htxf10d1eb4f0`（微信体验版套餐） |
 | 本地开发 | 同一份 Express 应用也可在本地跑（`server/` 启动器），连云数据库，见下文 |
@@ -65,9 +65,9 @@ pet-diary/
 
 环境已经开通：环境名 `cloud1`，环境 ID `cloud1-d6g7htxf10d1eb4f0`，套餐微信体验版。前端默认走云开发（`src/config.js` 的 `DATA_MODE = 'cloud'`），不用改地址、不用配域名。
 
-### 第一步：建 6 个数据库集合
+### 第一步：建 7 个数据库集合
 
-微信开发者工具 → 顶部工具栏云朵图标 → 云开发控制台 → 左侧“数据库” → 点“添加集合”，建 6 个，名字和下面完全一致：
+微信开发者工具 → 顶部工具栏云朵图标 → 云开发控制台 → 左侧“数据库” → 点“添加集合”，建 7 个，名字和下面完全一致：
 
 `pets`、`checkins`、`checkin_types`、`weights`、`reminders`、`visits`、`users`
 
@@ -324,14 +324,14 @@ curl http://localhost:3000/api/pets
 **首次打开空空如也，没有「团团」了？**
 
 是的，故意的。2026-12-10 起删掉了初始化时的演示数据种子（`store.js` 里的 `seedDemoIfEmpty`）——
-云开发模式下 6 个集合一开始都是空的，首页会显示「还没有宠物档案 → 添加第一只宠物」。
+云开发模式下 7 个集合一开始都是空的，首页会显示「还没有宠物档案 → 添加第一只宠物」。
 不要再往代码里种假宠物：假数据要么漏了 `_openid` 谁都看不见，要么和真实数据混在一起，排查很费劲。
 
 **小程序一直显示演示数据 / 打卡、新增都存不进去**
 先看云函数部署了没有：开发者工具里右键 `cloudfunctions/api` → “上传并部署：云端安装依赖”，部署完重新编译小程序。云函数没部署时 `wx.cloud.callFunction` 会失败，前端就降级演示模式。部署成功后，在云开发控制台 → 云函数 → `api` → 日志里能看到调用记录。
 
 **云函数调用失败 / 日志里报数据库错误**
-先去云开发控制台 → 数据库，确认 6 个集合都建了（名字别拼错）；再确认数据导进去了（集合里有记录）。集合不存在时接口返回 503（`DB_UNAVAILABLE`），前端降级演示模式，不会崩。
+先去云开发控制台 → 数据库，确认 7 个集合都建了（名字别拼错）；再确认数据导进去了（集合里有记录）。集合不存在时接口返回 503（`DB_UNAVAILABLE`），前端降级演示模式，不会崩。
 
 **本地后端启动报云数据库未配置**
 `server/.env` 里 `CLOUD_ENV_ID` 和腾讯云 API 密钥对没配好（见“本地开发 第二步”）。密钥在腾讯云控制台 → 访问管理 → 访问密钥 → API 密钥管理 里新建。注意别把 `.env` 发给别人。
@@ -363,7 +363,7 @@ MySQL 8 默认用 `caching_sha2_password` 认证，驱动要在无 TLS 的连接
 | 本地后端 | `server/` 自带 `db.js` + `routes.js`，连 MySQL | `server/` 只剩启动器，`node index.js` 加载 `cloudfunctions/api/app.js`，连的是**云数据库** |
 | 前端数据层 | `api.js`（HTTP）+ `cloud.js`（云函数）二选一 | `api.js` 内部按 `DATA_MODE` 分发，`cloud.js` 已删除 |
 | 数据模式取值 | `'cloud'` / `'api'` | `'cloud'`（默认）/ `'local'` |
-| 数据库 | 本地 MySQL `pet_diary` | 云数据库 6 个集合，按 `_openid` 隔离 |
+| 数据库 | 本地 MySQL `pet_diary` | 云数据库 7 个集合，按 `_openid` 隔离 |
 
 被取代的旧文件已挪到 `/tmp/pd-obsolete/`（`petApi`、`server/db.js`、`server/routes.js`、`src/utils/cloud.js`、旧 `server/uploads`），确认无用后可清掉。合并前的完整备份在 `/tmp/pet-diary-backup-1434.tar.gz`。
 
