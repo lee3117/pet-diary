@@ -9,7 +9,6 @@
       <view class="user-info">
         <text class="user-name">{{ displayName }}</text>
         <text v-if="phoneMasked" class="muted">{{ phoneMasked }}</text>
-        <text class="muted">{{ backendText }}</text>
         <text v-if="!profileNick" class="muted hint">点这里登录，同步微信昵称和头像</text>
       </view>
       <view class="user-actions">
@@ -74,7 +73,7 @@
 import { ref, computed } from 'vue'
 import { onShow } from '@dcloudio/uni-app'
 import { petAgeText } from '@/utils/date.js'
-import { init, isDemo, getPets, getCurrentPet, getCurrentPetId, setCurrentPetId } from '@/utils/store.js'
+import { init, getPets, getCurrentPet, getCurrentPetId, setCurrentPetId } from '@/utils/store.js'
 import { resolveAvatarUrl, getUserProfile } from '@/utils/api.js'
 import { isGuest, setGuest } from '@/utils/auth.js'
 import { requireLogin, clearLoginCache } from '@/utils/guard.js'
@@ -82,7 +81,6 @@ import { requireLogin, clearLoginCache } from '@/utils/guard.js'
 const pets = ref([])
 const pet = ref(null)
 const currentPetId = ref('')
-const backendText = ref('演示数据')
 
 /* 登录身份：资料存在云数据库 users 集合里（按 OPENID 唯一），
  * 本机也留一份做离线兜底；没登录时用「第一只宠物的名字 + 的主人」。 */
@@ -159,7 +157,6 @@ function speciesIcon(species) {
 
 async function load() {
   await init()
-  backendText.value = isDemo() ? '演示数据（后端未连接）' : '已连接后端'
   await loadProfile()
   pets.value = await getPets()
   pet.value = await getCurrentPet()
