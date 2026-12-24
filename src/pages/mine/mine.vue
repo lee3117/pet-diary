@@ -14,7 +14,6 @@
       </view>
       <view class="user-actions">
         <text v-if="loggedIn" class="logout-link" @click.stop="logout">退出</text>
-        <image class="gear" src="/static/icons/settings.png" mode="aspectFit" @click.stop="showAbout" />
       </view>
     </view>
 
@@ -214,9 +213,6 @@ function showAbout() {
   display: flex;
   align-items: center;
 }
-.user-actions .gear {
-  margin-left: 20rpx;
-}
 .logout-link {
   font-size: 24rpx;
   color: var(--muted);
@@ -273,11 +269,6 @@ function showAbout() {
 .hint {
   font-size: 24rpx;
   margin-top: 4rpx;
-}
-.gear {
-  width: 40rpx;
-  height: 40rpx;
-  padding: 12rpx;
 }
 .section-head {
   margin: 28rpx 28rpx 0;
